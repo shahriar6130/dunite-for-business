@@ -1,0 +1,13 @@
+# DUNITE for Business
+
+> The official business gateway to the Dhaka University network — hire students and alumni, partner with clubs, and run sponsored campaigns across the DUNITE app and website.
+
+## Pages
+
+- [Home](/): Overview of DUNITE for Business — hiring, partnerships, and sponsorship.
+- [Features](/features): Jobs, scholarships, club partnerships, and sponsored placements.
+- [Distribution](/distribution): Reach DU students across web, app, and Facebook from a single post.
+
+- [About](/about): The mission behind DUNITE and how it serves Dhaka University.
+- [Contact](/contact): Talk to the DUNITE for Business team.
+- [Onboarding](/onboarding): Step-by-step company verification flow.
