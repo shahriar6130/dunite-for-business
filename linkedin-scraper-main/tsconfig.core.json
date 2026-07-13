@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // No ambient chrome typings: any chrome.* reference in core becomes a
+    // hard type error. DOM lib stays (scrapeProfileFromDOM needs it).
+    "types": []
+  },
+  "include": ["src/core"]
+}

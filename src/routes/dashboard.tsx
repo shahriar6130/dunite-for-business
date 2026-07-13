@@ -1,10 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   LayoutDashboard, Briefcase, Megaphone, Users, Sparkles, Building2,
   Settings, Bell, Search, Plus, ArrowUpRight, TrendingUp, Eye, MousePointerClick,
   CheckCircle2, Clock, XCircle, Menu, X, LogOut, Trash2, Send,
+  Linkedin, GraduationCap, MapPin, RefreshCw, ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +14,7 @@ import {
   signOut, deleteJob, updateJobStatus,
 } from "@/stores/app-store";
 import type { Job } from "@/lib/types";
+import { getScrapedProfiles, type ScrapedProfile } from "@/lib/scraped-profiles";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -45,6 +48,12 @@ const navSections = [
     ],
   },
   {
+    label: "Talent",
+    items: [
+      { to: "#alumni", label: "LinkedIn Alumni", icon: Linkedin, tone: "sky" as const },
+    ],
+  },
+  {
     label: "Account",
     items: [
       { to: "#company", label: "Company Profile", icon: Building2, tone: "slate" as const },
@@ -59,6 +68,7 @@ const toneClasses: Record<string, string> = {
   amber: "bg-amber-50 text-amber-600",
   violet: "bg-violet-50 text-violet-600",
   emerald: "bg-emerald-50 text-emerald-600",
+  sky: "bg-sky-50 text-sky-600",
   slate: "bg-secondary text-foreground",
 };
 
@@ -210,6 +220,7 @@ function DashboardPage() {
           {active === "#jobs" && <JobsSection jobs={filteredJobs} query={query} />}
           {active === "#distribution" && <DistributionSection />}
           {active === "#clubs" && <ClubsSection />}
+          {active === "#alumni" && <AlumniSection />}
           {active === "#sponsor" && <SponsorSection sponsorship={activeSponsorship} />}
           {active === "#company" && <CompanySection company={company} />}
           {active === "#settings" && <SettingsSection onSignOut={handleSignOut} />}
@@ -467,6 +478,207 @@ function ClubsSection() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("") || "·";
+}
+
+function relativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "";
+  const diff = Date.now() - then;
+  const mins = Math.round(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function AlumniProfileCard({ p }: { p: ScrapedProfile }) {
+  const education = [p.educationInstitute, p.degree].filter(Boolean).join(" · ");
+  return (
+    <div className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-soft">
+      <div className="flex items-start gap-4">
+        {p.profilePictureUrl ? (
+          <img
+            src={p.profilePictureUrl}
+            alt={p.name}
+            loading="lazy"
+            className="size-14 shrink-0 rounded-full object-cover ring-2 ring-border"
+          />
+        ) : (
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-red font-display text-lg font-semibold text-primary-foreground">
+            {initialsOf(p.name)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="truncate font-medium">{p.name}</p>
+            {p.connectionDegree && (
+              <span className="shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-600">
+                {p.connectionDegree}
+              </span>
+            )}
+          </div>
+          {(p.designation || p.companyName) && (
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">
+              {p.designation}
+              {p.designation && p.companyName ? " · " : ""}
+              {p.companyName}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 space-y-1.5 text-xs text-muted-foreground">
+        {education && (
+          <p className="flex items-center gap-1.5">
+            <GraduationCap className="size-3.5 shrink-0" />
+            <span className="truncate">{education}</span>
+            {p.educationTimeline && <span className="shrink-0 text-muted-foreground/70">({p.educationTimeline})</span>}
+          </p>
+        )}
+        {p.location && (
+          <p className="flex items-center gap-1.5">
+            <MapPin className="size-3.5 shrink-0" />
+            <span className="truncate">{p.location}</span>
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+        <span className="text-[11px] text-muted-foreground">
+          Synced {relativeTime(p.createdAt)}
+        </span>
+        <a
+          href={p.linkedinUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          View profile <ExternalLink className="size-3" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function AlumniSection() {
+  const [query, setQuery] = useState("");
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
+    queryKey: ["scraped-profiles"],
+    queryFn: () => getScrapedProfiles(),
+    staleTime: 30_000,
+  });
+
+  const profiles = useMemo(() => data?.profiles ?? [], [data]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return profiles;
+    return profiles.filter((p) =>
+      [p.name, p.designation, p.companyName, p.location, p.educationInstitute]
+        .filter(Boolean)
+        .some((f) => f!.toLowerCase().includes(q)),
+    );
+  }, [profiles, query]);
+
+  return (
+    <div>
+      <SectionHeader
+        icon={Linkedin}
+        title="LinkedIn Alumni"
+        desc="Profiles collected from LinkedIn by the DUNITE scraper extension and synced to the network."
+        action={
+          <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+        }
+      />
+
+      {/* Not configured — service key missing on the server */}
+      {data && !data.configured && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
+          <p className="font-medium">Backend not connected yet</p>
+          <p className="mt-1 text-amber-700/90">
+            Set <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs">SUPABASE_SERVICE_ROLE_KEY</code> in{" "}
+            <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs">.env</code> (dev) or as a Wrangler secret
+            (prod) to load synced profiles.
+          </p>
+        </div>
+      )}
+
+      {/* Error */}
+      {isError && (
+        <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-6 text-sm">
+          <p className="font-medium text-destructive">Couldn't load profiles</p>
+          <p className="mt-1 text-muted-foreground">{(error as Error)?.message ?? "Unknown error."}</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()}>Try again</Button>
+        </div>
+      )}
+
+      {/* Loading */}
+      {isLoading && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-48 animate-pulse rounded-2xl border border-border bg-card" />
+          ))}
+        </div>
+      )}
+
+      {/* Loaded */}
+      {data?.configured && !isLoading && !isError && (
+        <>
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{profiles.length}</span>{" "}
+              profile{profiles.length === 1 ? "" : "s"} synced
+              {query && ` · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}
+            </p>
+            {profiles.length > 0 && (
+              <div className="relative w-full sm:max-w-xs">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-input bg-secondary/40 pl-10 pr-3 text-sm focus:border-ring focus:outline-none"
+                  placeholder="Search by name, company, school…"
+                  aria-label="Search alumni"
+                />
+              </div>
+            )}
+          </div>
+
+          {profiles.length === 0 ? (
+            <div className="rounded-2xl border border-border bg-card px-4 py-16 text-center shadow-soft">
+              <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-600"><Linkedin className="size-6" /></span>
+              <p className="mt-5 font-display text-lg font-semibold">No profiles yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Install the scraper extension, open a LinkedIn profile, and hit <span className="font-medium">Sync to DUNITE</span>.
+              </p>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="rounded-2xl border border-border bg-card px-4 py-16 text-center shadow-soft">
+              <p className="font-display text-lg font-semibold">No matches</p>
+              <p className="mt-1 text-sm text-muted-foreground">Try a different keyword.</p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((p) => <AlumniProfileCard key={p.id} p={p} />)}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
